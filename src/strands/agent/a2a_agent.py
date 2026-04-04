@@ -170,9 +170,20 @@ class A2AAgent(AgentBase):
         if self._agent_card is not None:
             return self._agent_card
 
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resolver = A2ACardResolver(httpx_client=client, base_url=self.endpoint)
+        external_httpx_client = None
+        if self._a2a_client_factory is not None:
+            factory_config = getattr(self._a2a_client_factory, "config", None) or getattr(
+                self._a2a_client_factory, "_config", None
+            )
+            external_httpx_client = getattr(factory_config, "httpx_client", None)
+
+        if external_httpx_client is not None:
+            resolver = A2ACardResolver(httpx_client=external_httpx_client, base_url=self.endpoint)
             self._agent_card = await resolver.get_agent_card()
+        else:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resolver = A2ACardResolver(httpx_client=client, base_url=self.endpoint)
+                self._agent_card = await resolver.get_agent_card()
 
         # Populate name from card if not set
         if self.name is None and self._agent_card.name:

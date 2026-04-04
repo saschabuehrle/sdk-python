@@ -104,6 +104,27 @@ async def test_get_agent_card(a2a_agent, mock_agent_card, mock_httpx_client):
 
 
 @pytest.mark.asyncio
+async def test_get_agent_card_uses_external_factory_httpx_client(mock_agent_card):
+    """Test get_agent_card uses the external factory HTTP client when available."""
+    external_httpx_client = MagicMock()
+    external_factory = MagicMock()
+    external_factory._config = MagicMock(httpx_client=external_httpx_client)
+    agent = A2AAgent(endpoint="http://localhost:8000", a2a_client_factory=external_factory)
+
+    with patch("strands.agent.a2a_agent.httpx.AsyncClient") as mock_async_client:
+        with patch("strands.agent.a2a_agent.A2ACardResolver") as mock_resolver_class:
+            mock_resolver = AsyncMock()
+            mock_resolver.get_agent_card = AsyncMock(return_value=mock_agent_card)
+            mock_resolver_class.return_value = mock_resolver
+
+            card = await agent.get_agent_card()
+
+            assert card == mock_agent_card
+            mock_resolver_class.assert_called_once_with(httpx_client=external_httpx_client, base_url=agent.endpoint)
+            mock_async_client.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_get_agent_card_cached(a2a_agent, mock_agent_card):
     """Test that agent card is cached after first discovery."""
     a2a_agent._agent_card = mock_agent_card
